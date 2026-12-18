@@ -1,0 +1,138 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "no_devices_found": "[%key:common::config_flow::abort::no_devices_found%]",
+      "not_supported": "Device not supported"
+    },
+    "flow_title": "{name}",
+    "step": {
+      "bluetooth_confirm": {
+        "description": "[%key:component::bluetooth::config::step::bluetooth_confirm::description%]"
+      },
+      "user": {
+        "data": {
+          "address": "[%key:common::config_flow::data::device%]"
+        },
+        "description": "[%key:component::bluetooth::config::step::user::description%]"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "bmi": {
+        "name": "BMI"
+      },
+      "bmr": {
+        "name": "Basal metabolic rate"
+      },
+      "body_fat": {
+        "name": "Body fat"
+      },
+      "bone_mass": {
+        "name": "Bone mass"
+      },
+      "heart_rate": {
+        "name": "Heart rate"
+      },
+      "impedance": {
+        "name": "Impedance"
+      },
+      "last_measurement": {
+        "name": "Last measurement"
+      },
+      "lean_body_mass": {
+        "name": "Lean body mass"
+      },
+      "muscle_mass": {
+        "name": "Muscle mass"
+      },
+      "real_time_weight": {
+        "name": "Real-time weight"
+      },
+      "visceral_fat": {
+        "name": "Visceral fat"
+      },
+      "water": {
+        "name": "Body water"
+      },
+      "weight": {
+        "name": "Weight"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EufyLife",
+        "menu_options": {
+          "add_person": "Add person",
+          "select_person": "Edit person",
+          "remove_person": "Remove person",
+          "settings": "Assignment settings"
+        }
+      },
+      "add_person": {
+        "title": "Add person",
+        "description": "Weighings are assigned to the person whose last weight is nearest. The current weight is the starting point.",
+        "data": {
+          "name": "Name",
+          "height_cm": "Height",
+          "birthdate": "Date of birth",
+          "sex": "Sex",
+          "start_weight_kg": "Current weight"
+        },
+        "data_description": {
+          "birthdate": "e.g. 01.06.1990"
+        }
+      },
+      "select_person": {
+        "title": "Edit person",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "edit_person": {
+        "title": "{name}",
+        "description": "Changing the current weight resets the learned weight.",
+        "data": {
+          "name": "Name",
+          "height_cm": "Height",
+          "birthdate": "Date of birth",
+          "sex": "Sex",
+          "start_weight_kg": "Current weight"
+        },
+        "data_description": {
+          "birthdate": "e.g. 01.06.1990"
+        }
+      },
+      "remove_person": {
+        "title": "Remove person",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "settings": {
+        "title": "Assignment",
+        "data": {
+          "tolerance_kg": "Tolerance"
+        },
+        "data_description": {
+          "tolerance_kg": "Maximum difference to a person's last weight."
+        }
+      }
+    },
+    "error": {
+      "name_exists": "A person with this name exists already.",
+      "invalid_birthdate": "Enter the date as DD.MM.YYYY, e.g. 01.06.1990."
+    }
+  },
+  "selector": {
+    "sex": {
+      "options": {
+        "male": "Male",
+        "female": "Female"
+      }
+    }
+  }
+}

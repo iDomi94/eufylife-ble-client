@@ -1,0 +1,45 @@
+{
+  "entity": {
+    "sensor": {
+      "bmi": {
+        "default": "mdi:human"
+      },
+      "bmr": {
+        "default": "mdi:fire"
+      },
+      "body_fat": {
+        "default": "mdi:water-percent-alert"
+      },
+      "bone_mass": {
+        "default": "mdi:bone"
+      },
+      "heart_rate": {
+        "default": "mdi:heart-pulse"
+      },
+      "impedance": {
+        "default": "mdi:omega"
+      },
+      "last_measurement": {
+        "default": "mdi:clock-outline"
+      },
+      "lean_body_mass": {
+        "default": "mdi:run"
+      },
+      "muscle_mass": {
+        "default": "mdi:arm-flex"
+      },
+      "real_time_weight": {
+        "default": "mdi:scale-bathroom"
+      },
+      "visceral_fat": {
+        "default": "mdi:human-handsdown"
+      },
+      "water": {
+        "default": "mdi:water-percent"
+      },
+      "weight": {
+        "default": "mdi:scale-bathroom"
+      }
+    }
+  }
+}

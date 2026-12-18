@@ -1,0 +1,139 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Wähle ein Gerät zur Einrichtung aus",
+        "data": {
+          "address": "Gerät"
+        }
+      },
+      "bluetooth_confirm": {
+        "description": "Möchtest du {name} einrichten?"
+      }
+    },
+    "abort": {
+      "not_supported": "Gerät wird nicht unterstützt",
+      "no_devices_found": "Keine Geräte gefunden",
+      "already_in_progress": "Die Einrichtung läuft bereits",
+      "already_configured": "Gerät ist bereits eingerichtet"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "bmi": {
+        "name": "BMI"
+      },
+      "bmr": {
+        "name": "Grundumsatz"
+      },
+      "body_fat": {
+        "name": "Körperfett"
+      },
+      "bone_mass": {
+        "name": "Knochenmasse"
+      },
+      "heart_rate": {
+        "name": "Puls"
+      },
+      "impedance": {
+        "name": "Impedanz"
+      },
+      "last_measurement": {
+        "name": "Letzte Messung"
+      },
+      "lean_body_mass": {
+        "name": "Fettfreie Masse"
+      },
+      "muscle_mass": {
+        "name": "Muskelmasse"
+      },
+      "real_time_weight": {
+        "name": "Gewicht (live)"
+      },
+      "visceral_fat": {
+        "name": "Viszeralfett"
+      },
+      "water": {
+        "name": "Körperwasser"
+      },
+      "weight": {
+        "name": "Gewicht"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EufyLife",
+        "menu_options": {
+          "add_person": "Person hinzufügen",
+          "select_person": "Person bearbeiten",
+          "remove_person": "Person entfernen",
+          "settings": "Einstellungen zur Zuordnung"
+        }
+      },
+      "add_person": {
+        "title": "Person hinzufügen",
+        "description": "Messungen werden der Person zugeordnet, deren letztes Gewicht am nächsten liegt. Das aktuelle Gewicht ist der Startwert.",
+        "data": {
+          "name": "Name",
+          "height_cm": "Größe",
+          "birthdate": "Geburtsdatum",
+          "sex": "Geschlecht",
+          "start_weight_kg": "Aktuelles Gewicht"
+        },
+        "data_description": {
+          "birthdate": "z. B. 01.06.1990"
+        }
+      },
+      "select_person": {
+        "title": "Person bearbeiten",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "edit_person": {
+        "title": "{name}",
+        "description": "Eine Änderung des aktuellen Gewichts setzt das gelernte Gewicht zurück.",
+        "data": {
+          "name": "Name",
+          "height_cm": "Größe",
+          "birthdate": "Geburtsdatum",
+          "sex": "Geschlecht",
+          "start_weight_kg": "Aktuelles Gewicht"
+        },
+        "data_description": {
+          "birthdate": "z. B. 01.06.1990"
+        }
+      },
+      "remove_person": {
+        "title": "Person entfernen",
+        "data": {
+          "person": "Person"
+        }
+      },
+      "settings": {
+        "title": "Zuordnung",
+        "data": {
+          "tolerance_kg": "Toleranz"
+        },
+        "data_description": {
+          "tolerance_kg": "Größte erlaubte Abweichung vom letzten Gewicht einer Person."
+        }
+      }
+    },
+    "error": {
+      "name_exists": "Es gibt schon eine Person mit diesem Namen.",
+      "invalid_birthdate": "Datum als TT.MM.JJJJ eingeben, z. B. 01.06.1990."
+    }
+  },
+  "selector": {
+    "sex": {
+      "options": {
+        "male": "Männlich",
+        "female": "Weiblich"
+      }
+    }
+  }
+}

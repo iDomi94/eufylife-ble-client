@@ -123,6 +123,9 @@ class EufyLifeBLEDevice:
         self._model = MODELS[model]
         # Manufacturer data of the previous advertisement; None until the first.
         self._last_manufacturer_data: dict[int, bytes] | None = None
+        # Per instance: as class attributes these were shared by all scales.
+        self._callbacks: list[Callable[[EufyLifeBLEState], None]] = []
+        self._state = EufyLifeBLEState()
 
         self._loop = asyncio.get_running_loop()
 
