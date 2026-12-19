@@ -9,7 +9,5 @@ This branch contains a Home Assistant custom integration derived from:
   changes of bichlesi/eufylife-ble-client
   (https://github.com/bichlesi/eufylife-ble-client), MIT (per pyproject.toml),
   embedded under custom_components/eufylife_ble/eufylife_ble_client/.
-- Body composition formulas from dckiller51/bodymiscale
-  (https://github.com/dckiller51/bodymiscale), Apache License 2.0.
 
 The library at the root of the "main" branch is the upstream client library.

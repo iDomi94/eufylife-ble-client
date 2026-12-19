@@ -14,67 +14,21 @@ Alle anderen Modelle (A1, Smart Scale, C1, P1, P2, P2 Pro, P3) verhalten sich wi
 
 ## Personen und Körperwerte
 
-Die Waage weiß nicht, wer draufsteht. Die Integration ordnet jede Messung einer Person zu
-und berechnet daraus Körperwerte.
+Gehören nicht in diese Integration, sondern in
+[Smart Scale Enhanced](https://github.com/iDomi94/smart-scale-enhanced): Sie liest die
+Sensoren dieser Waage, ordnet Messungen Personen zu und berechnet Körperwerte.
 
-**Personen anlegen:** Geräte & Dienste → EufyLife → Konfigurieren → *Person hinzufügen*
-(Name, Größe, Geburtsdatum, Geschlecht, aktuelles Gewicht). Dort auch bearbeiten, entfernen
-und die Toleranz einstellen (Standard ±3 kg).
+Gewicht (final), Impedanz und Puls schreiben ihren Zustand **nur, wenn die Waage einen neuen
+Wert dafür sendet**. Ihr `last_reported` ist damit der Messzeitpunkt, und Gewicht und Impedanz
+einer Wägung lassen sich über die Zeit zusammenführen.
 
-**Zuordnung:** Eine Messung geht an die Person, deren *letztes* Gewicht am nächsten liegt,
-höchstens die Toleranz entfernt. Das letzte Gewicht lernt mit (gespeichert in
-`.storage/eufylife_ble.<entry_id>`, übersteht Neustarts). Liegen zwei Personen fast gleich nah
-(< 0,5 kg Unterschied im Abstand) oder passt niemand, wird die Messung **nicht** zugeordnet.
-Ändert man im Dialog das aktuelle Gewicht einer Person, beginnt das Lernen dort neu.
+Wer von 2026.12.2/2026.12.3 kommt: die Personen-Geräte werden beim Start entfernt.
 
-**Eine Messung** = alle finalen Pakete einer Wägung zusammen (Gewicht, Impedanz, Puls). Sie ist
-fertig nach 5 s ohne neues finales Paket, sobald wieder ein Live-Gewicht kommt (nächste
-Person) oder ein anderes Endgewicht.
+## Upstream
 
-**Sensoren je Person** (eigenes Gerät, über die Waage verknüpft): Gewicht, Impedanz, Puls, BMI,
-Grundumsatz, Viszeralfett, Körperfett, Körperwasser, fettfreie Masse, Muskelmasse,
-Knochenmasse, letzte Messung. Werte, die die Impedanz brauchen, bleiben stehen, wenn eine
-Messung keine Impedanz hatte (z. B. mit Socken).
-
-**Formeln:** die veröffentlichten Zepp-Life-/Xiaomi-Formeln aus
-[dckiller51/bodymiscale](https://github.com/dckiller51/bodymiscale) (Apache-2.0), Standardmodus.
-eufys eigene Formeln sind nicht öffentlich – die Werte weichen von der eufy-App ab und
-taugen vor allem für den Verlauf.
-
-**Ereignis `eufylife_ble_measurement`** bei jeder Messung, zugeordnet oder nicht:
-
-```yaml
-address: AA:BB:CC:DD:EE:FF
-assignment: matched        # matched | no_match | ambiguous | no_persons
-person: Ben                # None, wenn nicht zugeordnet
-person_id: 3f2a…
-candidates: []             # bei ambiguous: die infrage kommenden Namen
-weight: 77.95
-impedance: 666.7
-heart_rate: null
-timestamp: "2026-12-18T07:00:00+00:00"
-# nur bei matched: bmi, bmr, visceral_fat, lean_body_mass_kg, body_fat_pct,
-# water_pct, bone_mass_kg, muscle_mass_kg
-```
-
-Beispiel: bei nicht zugeordneter Messung nachfragen
-
-```yaml
-automation:
-  - alias: Waage – unbekannte Messung
-    triggers:
-      - trigger: event
-        event_type: eufylife_ble_measurement
-    conditions:
-      - condition: template
-        value_template: "{{ trigger.event.data.assignment != 'matched' }}"
-    actions:
-      - action: notify.notify
-        data:
-          message: >
-            Messung {{ trigger.event.data.weight }} kg nicht zugeordnet
-            ({{ trigger.event.data.assignment }} {{ trigger.event.data.candidates | join(', ') }}).
-```
+- Bibliotheks-Fix (geteilte Callbacks): bichlesi/eufylife-ble-client#4
+- C20-Auswertung in der Bibliothek: bdr99/eufylife-ble-client#9
+- Shelly-Fix für die Core-Integration: in Vorbereitung
 
 ## Herkunft
 
@@ -126,15 +80,14 @@ Rückbau: Ordner löschen, neu starten – die eingebaute Integration übernimmt
 
 - Nach einem HA-Neustart wird das erste Advertisement nur gemerkt, nicht ausgewertet
   (es kann ein alter Wert aus dem Bluetooth-Cache sein).
-- Die Waage sendet keine Person. Bei mehreren Nutzern per Template/Automation nach
-  Gewichtsbereich zuordnen.
+- Die Waage sendet keine Person – dafür Smart Scale Enhanced.
 
 ## Tests
 
-- `tests/`: Advertisement-Auswertung, Sammeln der Messung, Zuordnung, Körperwerte – ohne
+- `tests/`: Advertisement-Auswertung – ohne
   Home Assistant (bleak wird durch Stubs ersetzt, falls nicht installiert).
 - `tests_ha/`: Ende-zu-Ende gegen einen echten Home-Assistant-Core: nicht verbindbare
-  Advertisements (wie vom Shelly) → Waagen- und Personensensoren, Ereignis, Options-Dialog.
+  Advertisements (wie vom Shelly) → Waagensensoren, Schreibverhalten, Aufräumen alter Personen-Geräte.
 
 ```bash
 python3.14 -m venv .venv

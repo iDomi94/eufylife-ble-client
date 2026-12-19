@@ -1,6 +1,5 @@
-"""End to end: advertisements from a non-connectable proxy to person sensors."""
+"""End to end: advertisements from a non-connectable proxy to the scale sensors."""
 
-from datetime import timedelta
 import time
 
 from bleak.backends.device import BLEDevice
@@ -9,25 +8,14 @@ from habluetooth import BluetoothServiceInfoBleak
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
-    async_capture_events,
-    async_fire_time_changed,
 )
 
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.util import dt as dt_util
 
 DOMAIN = "eufylife_ble"
 ADDRESS = "BC:01:02:03:04:05"
-PERSONS = [
-    {"id": "ben", "name": "Ben", "height_cm": 180.0, "birthdate": "1990-06-01",
-     "sex": "male", "start_weight_kg": 78.0},
-    {"id": "anna", "name": "Anna", "height_cm": 168.0, "birthdate": "1994-02-10",
-     "sex": "female", "start_weight_kg": 62.0},
-]
-
 
 def packet(flags: int, kg: float, impedance: float = 0.0, heart_rate: int = 0,
            counter: int = 0) -> bytes:
@@ -68,12 +56,11 @@ def inject(hass: HomeAssistant, manufacturer_data: dict[int, bytes]) -> None:
     bluetooth.async_get_advertisement_callback(hass)(info)
 
 
-async def setup_entry(hass: HomeAssistant, persons=PERSONS) -> MockConfigEntry:
+async def setup_entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=ADDRESS,
         data={"model": "eufy T9130"},
-        options={"persons": persons, "tolerance_kg": 3.0},
         title="Smart Scale C20",
     )
     entry.add_to_hass(hass)
@@ -83,123 +70,61 @@ async def setup_entry(hass: HomeAssistant, persons=PERSONS) -> MockConfigEntry:
     return entry
 
 
-async def weigh(hass: HomeAssistant, kg: float, impedance: float, key: int = 0xBC47,
-                counter: int = 1) -> None:
-    inject(hass, {key: packet(0x01, kg - 0.4, counter=counter)})
-    inject(hass, {key: packet(0x01, kg, counter=counter + 1)})
-    inject(hass, {key: packet(0x35, kg, impedance=impedance, counter=counter + 2)})
-    await hass.async_block_till_done()
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+async def send(hass: HomeAssistant, key: int, data: bytes) -> None:
+    inject(hass, {key: data})
     await hass.async_block_till_done()
 
 
 @pytest.mark.usefixtures("enable_bluetooth")
-async def test_weighing_is_assigned_and_computed(hass: HomeAssistant) -> None:
+async def test_weighing_through_non_connectable_proxy(hass: HomeAssistant) -> None:
     await setup_entry(hass)
-    events = async_capture_events(hass, f"{DOMAIN}_measurement")
+    await send(hass, 0xBC40, packet(0x00, 0.0))  # first advertisement only primes
 
-    inject(hass, {0xBC40: packet(0x00, 0.0)})  # first advertisement only primes
-    await weigh(hass, 77.95, 666.7)
+    await send(hass, 0xBC49, packet(0x01, 76.05, counter=1))
+    assert hass.states.get("sensor.smart_scale_c20_real_time_weight").state == "76.05"
+    assert hass.states.get("sensor.smart_scale_c20_weight").state == "unknown"
 
-    # Scale sensors (through the non-connectable proxy)
+    await send(hass, 0xBC47, packet(0x35, 77.95, impedance=666.7, counter=2))
     assert hass.states.get("sensor.smart_scale_c20_weight").state == "77.95"
     assert hass.states.get("sensor.smart_scale_c20_impedance").state == "666.7"
-    assert hass.states.get("sensor.smart_scale_c20_real_time_weight").state != "unavailable"
 
-    # Person sensors
-    assert hass.states.get("sensor.ben_weight").state == "77.95"
-    assert hass.states.get("sensor.ben_impedance").state == "666.7"
-    assert float(hass.states.get("sensor.ben_body_fat").state) == pytest.approx(24.0, abs=0.5)
-    assert float(hass.states.get("sensor.ben_muscle_mass").state) > 50
-    assert hass.states.get("sensor.ben_bmi").state == "24.1"
-    assert hass.states.get("sensor.anna_weight").state == "unknown"
-
-    assert len(events) == 1
-    assert events[0].data["person"] == "Ben"
-    assert events[0].data["assignment"] == "matched"
-    assert events[0].data["impedance"] == 666.7
+    await send(hass, 0xBC4A, packet(0xA5, 77.95, heart_rate=71, counter=3))
+    assert hass.states.get("sensor.smart_scale_c20_heart_rate").state == "71"
 
 
 @pytest.mark.usefixtures("enable_bluetooth")
-async def test_two_people_and_unknown_weight(hass: HomeAssistant) -> None:
+async def test_value_sensors_report_only_new_values(hass: HomeAssistant) -> None:
+    """last_reported of impedance/heart rate must mean "measured now"."""
     await setup_entry(hass)
-    events = async_capture_events(hass, f"{DOMAIN}_measurement")
-    inject(hass, {0xBC40: packet(0x00, 0.0)})
+    await send(hass, 0xBC40, packet(0x00, 0.0))
+    await send(hass, 0xBC47, packet(0x35, 77.95, impedance=666.7, counter=1))
+    impedance = hass.states.get("sensor.smart_scale_c20_impedance")
 
-    await weigh(hass, 61.3, 540.0, key=0xBC49, counter=10)
-    await weigh(hass, 70.0, 600.0, key=0xBC4A, counter=20)
-
-    assert hass.states.get("sensor.anna_weight").state == "61.3"
-    assert hass.states.get("sensor.ben_weight").state == "unknown"
-    assert [e.data["assignment"] for e in events] == ["matched", "no_match"]
-    assert events[1].data["person"] is None
-    assert events[1].data["weight"] == 70.0
+    # Next weighing without impedance (e.g. with socks): live + final only.
+    await send(hass, 0xBC49, packet(0x01, 61.0, counter=2))
+    await send(hass, 0xBC4A, packet(0x05, 61.2, counter=3))
+    assert hass.states.get("sensor.smart_scale_c20_weight").state == "61.2"
+    after = hass.states.get("sensor.smart_scale_c20_impedance")
+    assert after.state == "666.7"
+    assert after.last_reported == impedance.last_reported
 
 
 @pytest.mark.usefixtures("enable_bluetooth")
-async def test_options_flow_adds_person_and_reloads(hass: HomeAssistant) -> None:
-    entry = await setup_entry(hass, persons=[])
-    assert hass.states.get("sensor.carla_weight") is None
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["add_person", "settings"]
-
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "add_person"}
-    )
-    assert result["type"] is FlowResultType.FORM
-    carla = {"name": "Carla", "height_cm": 165, "sex": "female", "start_weight_kg": 58.5}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {**carla, "birthdate": "31.02.2000"}
-    )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"birthdate": "invalid_birthdate"}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {**carla, "birthdate": "31.01.2000"}
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-
-    persons = entry.options["persons"]
-    assert [p["name"] for p in persons] == ["Carla"]
-    assert persons[0]["birthdate"] == "2000-01-31"
-    assert hass.states.get("sensor.carla_weight") is not None
-
-    # Removing the person removes its device again.
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "remove_person"}
-    )
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"person": persons[0]["id"]}
-    )
-    await hass.async_block_till_done()
-    assert entry.options["persons"] == []
+async def test_leftover_person_devices_are_removed(hass: HomeAssistant) -> None:
     from homeassistant.helpers import device_registry as dr
-    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    assert [d.name for d in devices] == ["Smart Scale C20"]
 
-
-@pytest.mark.usefixtures("enable_bluetooth")
-async def test_options_flow_edit_shows_typed_date(hass: HomeAssistant) -> None:
-    entry = await setup_entry(hass)
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "select_person"}
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=ADDRESS, data={"model": "eufy T9130"},
+        title="Smart Scale C20",
     )
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"person": "ben"}
+    entry.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, f"{entry.entry_id}_ben")},
+        name="Ben",
     )
-    assert result["step_id"] == "edit_person"
-    defaults = {str(k): k.default() for k in result["data_schema"].schema if callable(k.default)}
-    assert defaults["birthdate"] == "01.06.1990"
-
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {"name": "Ben", "height_cm": 181, "birthdate": "1.6.1990",
-         "sex": "male", "start_weight_kg": 78.0},
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    ben = next(p for p in entry.options["persons"] if p["id"] == "ben")
-    assert (ben["height_cm"], ben["birthdate"]) == (181, "1990-06-01")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    names = [d.name for d in dr.async_entries_for_config_entry(registry, entry.entry_id)]
+    assert names == ["Smart Scale C20"]

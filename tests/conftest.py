@@ -29,8 +29,3 @@ for name, attrs in {
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "custom_components" / "eufylife_ble"))
 
-# The integration's pure modules (measurement, body_composition) as the
-# package "eufylife_ble", without running its __init__ (needs Home Assistant).
-_package = types.ModuleType("eufylife_ble")
-_package.__path__ = [str(Path(__file__).parent.parent / "custom_components" / "eufylife_ble")]
-sys.modules.setdefault("eufylife_ble", _package)

@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 from homeassistant.components.bluetooth import async_address_present
@@ -12,27 +9,17 @@ from homeassistant.components.sensor import (
     RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
-    SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import (
-    PERCENTAGE,
-    STATE_UNAVAILABLE,
-    STATE_UNKNOWN,
-    UnitOfEnergy,
-    UnitOfMass,
-)
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfMass
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
-from .const import DOMAIN, signal_person_update
-from .coordinator import PersonResult
+from .const import DOMAIN
 from .eufylife_ble_client import MODEL_TO_NAME, EufyLifeBLEState
-from .measurement import Person
 from .models import EufyLifeConfigEntry, EufyLifeData
 
 IGNORED_STATES = {STATE_UNAVAILABLE, STATE_UNKNOWN}
@@ -56,14 +43,6 @@ async def async_setup_entry(
 
     if data.client.supports_impedance:
         entities.append(EufyLifeImpedanceSensorEntity(data))
-
-    for person in data.coordinator.persons:
-        entities.extend(
-            EufyLifePersonSensorEntity(entry.entry_id, data, person, description)
-            for description in PERSON_SENSORS
-            if description.needs is None
-            or getattr(data.client, description.needs)
-        )
 
     async_add_entities(entities)
 
@@ -142,7 +121,12 @@ class EufyLifeRealTimeWeightSensorEntity(EufyLifeSensorEntity):
 
 
 class EufyLifeLastMeasurementSensorEntity(RestoreSensor, EufyLifeSensorEntity):
-    """A sensor that keeps the last complete measurement, also over restarts."""
+    """A sensor that keeps the last complete measurement, also over restarts.
+
+    It writes its state only when the scale sent a new value for it, so its
+    last_reported time says when it was measured (weight and impedance of one
+    weighing can be matched by time, e.g. by Smart Scale Enhanced).
+    """
 
     _key: str
 
@@ -162,14 +146,14 @@ class EufyLifeLastMeasurementSensorEntity(RestoreSensor, EufyLifeSensorEntity):
 
     @callback
     def _handle_state_update(self, *args: Any) -> None:
-        """Handle state update."""
+        """Write the state only when this packet carries a value for it."""
         state = self._data.client.state
-        if state is not None:
-            value = self._value_from_state(state)
-            if value is not None:
-                self._attr_native_value = value
-
-        super()._handle_state_update(*args)
+        if state is None:
+            return
+        value = self._value_from_state(state)
+        if value is not None:
+            self._attr_native_value = value
+            self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:
         """Restore state on startup."""
@@ -225,140 +209,3 @@ class EufyLifeImpedanceSensorEntity(EufyLifeLastMeasurementSensorEntity):
 
     def _value_from_state(self, state: EufyLifeBLEState) -> float | None:
         return state.impedance
-
-
-@dataclass(frozen=True, kw_only=True)
-class PersonSensorDescription(SensorEntityDescription):
-    """A sensor of a person; value_fn returns None to keep the last value."""
-
-    value_fn: Callable[[PersonResult], float | int | datetime | None]
-    # Client property the sensor needs, e.g. "supports_impedance".
-    needs: str | None = None
-
-
-def _kg(key: str, value_fn, needs: str | None = None) -> PersonSensorDescription:
-    return PersonSensorDescription(
-        key=key,
-        translation_key=key,
-        native_unit_of_measurement=UnitOfMass.KILOGRAMS,
-        device_class=SensorDeviceClass.WEIGHT,
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
-        value_fn=value_fn,
-        needs=needs,
-    )
-
-
-def _pct(key: str, value_fn) -> PersonSensorDescription:
-    return PersonSensorDescription(
-        key=key,
-        translation_key=key,
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
-        value_fn=value_fn,
-        needs="supports_impedance",
-    )
-
-
-PERSON_SENSORS: tuple[PersonSensorDescription, ...] = (
-    _kg("weight", lambda r: r.measurement.weight_kg),
-    PersonSensorDescription(
-        key="impedance",
-        translation_key="impedance",
-        native_unit_of_measurement="Ω",
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
-        value_fn=lambda r: r.measurement.impedance_ohm,
-        needs="supports_impedance",
-    ),
-    PersonSensorDescription(
-        key="heart_rate",
-        translation_key="heart_rate",
-        native_unit_of_measurement="bpm",
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.measurement.heart_rate,
-        needs="supports_heart_rate",
-    ),
-    PersonSensorDescription(
-        key="bmi",
-        translation_key="bmi",
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
-        value_fn=lambda r: r.composition.bmi,
-    ),
-    PersonSensorDescription(
-        key="bmr",
-        translation_key="bmr",
-        native_unit_of_measurement=UnitOfEnergy.KILO_CALORIE,
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=0,
-        value_fn=lambda r: r.composition.bmr,
-    ),
-    PersonSensorDescription(
-        key="visceral_fat",
-        translation_key="visceral_fat",
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
-        value_fn=lambda r: r.composition.visceral_fat,
-    ),
-    _pct("body_fat", lambda r: r.composition.body_fat_pct),
-    _pct("water", lambda r: r.composition.water_pct),
-    _kg("lean_body_mass", lambda r: r.composition.lean_body_mass_kg, "supports_impedance"),
-    _kg("muscle_mass", lambda r: r.composition.muscle_mass_kg, "supports_impedance"),
-    _kg("bone_mass", lambda r: r.composition.bone_mass_kg, "supports_impedance"),
-    PersonSensorDescription(
-        key="last_measurement",
-        translation_key="last_measurement",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        value_fn=lambda r: r.measurement.timestamp,
-    ),
-)
-
-
-class EufyLifePersonSensorEntity(RestoreSensor):
-    """A value of the last measurement assigned to one person."""
-
-    _attr_has_entity_name = True
-    _attr_should_poll = False
-    entity_description: PersonSensorDescription
-
-    def __init__(
-        self,
-        entry_id: str,
-        data: EufyLifeData,
-        person: Person,
-        description: PersonSensorDescription,
-    ) -> None:
-        self.entity_description = description
-        self._entry_id = entry_id
-        self._person_id = person.id
-        self._attr_unique_id = f"{data.address}_{person.id}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry_id}_{person.id}")},
-            name=person.name,
-            manufacturer="eufy",
-            model=f"{MODEL_TO_NAME[data.model]} – Person",
-            via_device=(DOMAIN, data.address),
-        )
-
-    @callback
-    def _handle_result(self, result: PersonResult) -> None:
-        value = self.entity_description.value_fn(result)
-        if value is not None:
-            self._attr_native_value = value
-            self.async_write_ha_state()
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last_state = await self.async_get_last_state()
-        last_sensor_data = await self.async_get_last_sensor_data()
-        if last_state and last_sensor_data and last_state.state not in IGNORED_STATES:
-            self._attr_native_value = last_sensor_data.native_value
-        self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass,
-                signal_person_update(self._entry_id, self._person_id),
-                self._handle_result,
-            )
-        )
